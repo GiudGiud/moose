@@ -870,10 +870,8 @@ public:
    * (non-AD) scalar type. Computes \f$ A'_{ij} = R_{ik} A_{kl} R_{jl} \f$ where R carries no
    * derivatives.
    *
-   * When T is an AD type (e.g. ADReal) and T2 is plain Real, the naive expression
-   * `R * A * R.transpose()` triggers sparsity_union inside every AD addition during the tensor
-   * contractions. This overload pre-establishes the output sparsity once per component and then
-   * accumulates with plain scalar weights, reducing sparsity_union calls from O(N^3) to O(N^2).
+   * When T is an AD type and T2 is plain Real, every product with an entry of R is a scaling of
+   * an AD number by a derivative-free weight, so only the additions carry a sparsity_union.
    */
   template <typename T2>
   void
