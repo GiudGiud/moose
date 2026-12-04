@@ -269,12 +269,42 @@ CommandLine::buildHitParams()
       mooseAssert(*entry.value_separator == "=", "Should be an equals");
 
       const std::string name_and_equals = entry.name + *entry.value_separator;
+      const std::string & value = *entry.value;
+
+      // Whether or not the value is already wrapped in a matching pair of quotes,
+      // in which case hit will strip them for us and we must not add another pair
+      const auto quoted_value = value.size() > 1 && (value.front() == '\'' || value.front() == '"')
+                                    ? value.front() == value.back()
+                                    : false;
+      // A value that contains whitespace must be quoted for hit to treat it as a single
+      // value. We cannot rely on hit failing to parse the unquoted form in order to
+      // detect this, because an unquoted value that itself contains '=' signs (for
+      // example the 'cli_args' parameter for a MultiApp) parses just fine: hit silently
+      // interprets everything past the first space as additional parameters instead of
+      // as part of this value. Hence the need to quote up front
+      const auto needs_quotes = !quoted_value && value.find_first_of(" \t") != std::string::npos;
+
       std::string arg = name_and_equals;
       // In the case of empty values, we want them to be empty to hit
-      if (entry.value->empty())
+      if (value.empty())
         arg += "''";
+      else if (needs_quotes)
+      {
+        // Prefer single quotes, but fall back on double quotes if the value contains
+        // single quotes of its own (hit has no escape sequence within quoted values)
+        if (value.find('\'') == std::string::npos)
+          arg += "'" + value + "'";
+        else if (value.find('"') == std::string::npos)
+          arg += '"' + value + '"';
+        else
+          mooseError("The command line argument '",
+                     name_and_equals,
+                     value,
+                     "' has a value which contains whitespace along with both single and double "
+                     "quotes, so it cannot be quoted for HIT.");
+      }
       else
-        arg += *entry.value;
+        arg += value;
 
       // We could have issues with bash eating strings, so the first try
       // gives us a chance to wrap the value in quotes
@@ -286,7 +316,7 @@ CommandLine::buildHitParams()
       {
         // bash might have eaten quotes around a hit string value or vector
         // so try quoting after the "=" and reparse
-        arg = name_and_equals + "'" + *entry.value + "'";
+        arg = name_and_equals + "'" + value + "'";
         try
         {
           hit::check("CLI_ARG", arg);

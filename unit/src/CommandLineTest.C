@@ -916,6 +916,73 @@ TEST(CommandLineTest, mergeHIT)
   ASSERT_EQ(cl.buildHitParams(), args);
 }
 
+TEST(CommandLineTest, buildHitParamsQuotesWhitespace)
+{
+  const auto test = [](const std::string & arg, const std::string & expected)
+  {
+    CommandLine cl;
+    cl.addArgument("/path/to/exe");
+    cl.addArgument(arg);
+    cl.parse();
+
+    InputParameters params = emptyInputParameters();
+    cl.populateCommandLineParams(params);
+
+    const std::vector<std::string> expected_args{expected};
+    ASSERT_EQ(cl.buildHitParams(), expected_args);
+  };
+
+  // A value containing whitespace must be quoted so that hit treats it as a single
+  // value. This is relevant when the shell strips the quotes that the user supplied.
+  // It is not enough to quote only when the unquoted form fails to parse: a value that
+  // contains '=' signs of its own (such as 'cli_args' for a MultiApp) is still valid
+  // hit when unquoted, but silently parses as a truncated value plus additional
+  // parameters instead of as one value
+  test("MultiApps/sub/cli_args=A/b=1 A/c=2", "MultiApps/sub/cli_args='A/b=1 A/c=2'");
+  test("Mesh/file=my mesh.e", "Mesh/file='my mesh.e'");
+
+  // Values that are already wrapped in a matching pair of quotes should not be quoted
+  // again, as hit strips the outer pair
+  test("Mesh/nx=\"1 2 3\"", "Mesh/nx=\"1 2 3\"");
+  test("Mesh/nx='1 2 3'", "Mesh/nx='1 2 3'");
+
+  // Double quotes are used when the value contains single quotes of its own, as hit
+  // has no escape sequence within a quoted value
+  test("MultiApps/sub/cli_args=A/b='1 2';A/c=3", "MultiApps/sub/cli_args=\"A/b='1 2';A/c=3\"");
+
+  // Values without whitespace are passed through untouched
+  test("Outputs/file_base=foo", "Outputs/file_base=foo");
+
+  // Empty values are passed to hit as empty
+  test("Outputs/file_base=", "Outputs/file_base=''");
+}
+
+TEST(CommandLineTest, buildHitParamsUnquotableValue)
+{
+  // A value with whitespace that contains both kinds of quotes cannot be represented
+  // in hit, so it should produce a useful error instead of being silently mangled
+  const std::string value = "a 'b' \"c\"";
+  CommandLine cl;
+  cl.addArgument("/path/to/exe");
+  cl.addArgument("Some/param=" + value);
+  cl.parse();
+
+  InputParameters params = emptyInputParameters();
+  cl.populateCommandLineParams(params);
+
+  try
+  {
+    cl.buildHitParams();
+    FAIL() << "Did not throw";
+  }
+  catch (const std::exception & e)
+  {
+    const std::string msg(e.what());
+    EXPECT_NE(msg.find("contains whitespace along with both single and double "), std::string::npos)
+        << "Unexpected error: " << msg;
+  }
+}
+
 TEST(CommandLineTest, removeArgument)
 {
   CommandLine cl;
