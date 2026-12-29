@@ -1,0 +1,30 @@
+[Tests]
+  design = 'ParsedCoordinatesParsedFunction.md'
+  issues = '#34789'
+
+  [parsed_coordinates_parsed_function]
+    requirement = 'The Function system shall evaluate a function at coordinates and time given by '
+                  'parsed expressions, apply a parsed expression to the result, and reproduce the '
+                  'closed form of'
+    [value]
+      type = GoogleTest
+      unit_test = ParsedCoordinatesParsedFunctionTest.value
+      detail = 'the composed value,'
+    []
+    [gradient]
+      type = GoogleTest
+      unit_test = ParsedCoordinatesParsedFunctionTest.gradient
+      detail = 'its gradient,'
+    []
+    [time_derivative]
+      type = GoogleTest
+      unit_test = ParsedCoordinatesParsedFunctionTest.timeDerivative
+      detail = 'its time derivative,'
+    []
+    [ad_value]
+      type = GoogleTest
+      unit_test = ParsedCoordinatesParsedFunctionTest.adValue
+      detail = 'and its automatic differentiation derivatives.'
+    []
+  []
+[]
