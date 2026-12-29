@@ -27,7 +27,7 @@ E2 = 0.4
     yaxis = 0 # 1e4 / temperature
   []
   [diffusivity]
-    type = TransformedFunction
+    type = ParsedCoordinatesParsedFunction
     function = lnD
     x_transform = '1e4 / x'
     expression = 'exp(f) + A * y'

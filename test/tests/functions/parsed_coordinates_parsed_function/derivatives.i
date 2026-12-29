@@ -1,4 +1,4 @@
-# Compares the value, gradient, and time derivative of a TransformedFunction that transforms every
+# Compares the value, gradient, and time derivative of a ParsedCoordinatesParsedFunction that transforms every
 # coordinate and time against the composed function written out as one ParsedFunction, whose
 # derivatives libMesh computes symbolically. The largest relative difference between the 'g_*' and
 # 'exact_*' values must vanish to round-off.
@@ -24,7 +24,7 @@
     expression = 'sin(x) * y^2 + z * t + x * t^2'
   []
   [g]
-    type = TransformedFunction
+    type = ParsedCoordinatesParsedFunction
     function = f
     x_transform = 'x * y'
     y_transform = 'y + t'

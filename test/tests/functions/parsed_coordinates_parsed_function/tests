@@ -1,14 +1,14 @@
 [Tests]
-  design = 'TransformedFunction.md'
+  design = 'ParsedCoordinatesParsedFunction.md'
   issues = '#34789'
-  [transformed_function]
+  [parsed_coordinates_parsed_function]
     requirement = "The Function system shall provide the ability to evaluate a function at "
                   "coordinates and time given by parsed expressions and to apply a parsed "
                   "expression to the result"
     [value]
       type = 'CSVDiff'
-      input = 'transformed_function.i'
-      csvdiff = 'transformed_function_out.csv'
+      input = 'parsed_coordinates_parsed_function.i'
+      csvdiff = 'parsed_coordinates_parsed_function_out.csv'
       detail = "for interpolating tabulated data in transformed variables;"
     []
     [derivatives]

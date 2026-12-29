@@ -1,6 +1,6 @@
 # The quadrature points on the displaced mesh carry derivatives with respect to the displacements,
 # so the AD Jacobian of this boundary condition exercises the chain rule through every transform,
-# the inner function, and the outer expression of the TransformedFunction.
+# the inner function, and the outer expression of the ParsedCoordinatesParsedFunction.
 
 [Mesh]
   [cube]
@@ -25,7 +25,7 @@
     expression = 'sin(x) * y^2 + z * t + x * t^2'
   []
   [g]
-    type = TransformedFunction
+    type = ParsedCoordinatesParsedFunction
     function = f
     x_transform = 'x * y'
     y_transform = 'y + t'

@@ -7,12 +7,12 @@
 //* Licensed under LGPL 2.1, please see LICENSE for details
 //* https://www.gnu.org/licenses/lgpl-2.1.html
 
-#include "TransformedFunction.h"
+#include "ParsedCoordinatesParsedFunction.h"
 
-registerMooseObject("MooseApp", TransformedFunction);
+registerMooseObject("MooseApp", ParsedCoordinatesParsedFunction);
 
 InputParameters
-TransformedFunction::validParams()
+ParsedCoordinatesParsedFunction::validParams()
 {
   InputParameters params = Function::validParams();
   params += FunctionParserUtils<false>::validParams();
@@ -40,7 +40,7 @@ TransformedFunction::validParams()
   return params;
 }
 
-TransformedFunction::TransformedFunction(const InputParameters & parameters)
+ParsedCoordinatesParsedFunction::ParsedCoordinatesParsedFunction(const InputParameters & parameters)
   : Function(parameters),
     FunctionInterface(this),
     FunctionParserUtils<false>(parameters),
@@ -54,10 +54,10 @@ TransformedFunction::TransformedFunction(const InputParameters & parameters)
 }
 
 void
-TransformedFunction::setupParser(const std::string & param_name,
-                                 const std::vector<std::string> & variables,
-                                 SymFunctionPtr & parser,
-                                 std::vector<SymFunctionPtr> & derivatives)
+ParsedCoordinatesParsedFunction::setupParser(const std::string & param_name,
+                                             const std::vector<std::string> & variables,
+                                             SymFunctionPtr & parser,
+                                             std::vector<SymFunctionPtr> & derivatives)
 {
   parser = std::make_shared<SymFunction>();
   parsedFunctionSetup(parser,
@@ -79,7 +79,7 @@ TransformedFunction::setupParser(const std::string & param_name,
 }
 
 Real
-TransformedFunction::value(Real t, const Point & p) const
+ParsedCoordinatesParsedFunction::value(Real t, const Point & p) const
 {
   // Arguments of G; the transforms only read the leading (x, y, z, t)
   std::vector<Real> args = {p(0), p(1), p(2), t, 0.0};
@@ -93,7 +93,7 @@ TransformedFunction::value(Real t, const Point & p) const
 }
 
 ADReal
-TransformedFunction::value(const ADReal & t, const ADPoint & p) const
+ParsedCoordinatesParsedFunction::value(const ADReal & t, const ADPoint & p) const
 {
   const std::array<const ADReal *, 4> in = {&p(0), &p(1), &p(2), &t};
 
@@ -131,7 +131,7 @@ TransformedFunction::value(const ADReal & t, const ADPoint & p) const
 }
 
 std::array<Real, 4>
-TransformedFunction::coordinateDerivatives(Real t, const Point & p) const
+ParsedCoordinatesParsedFunction::coordinateDerivatives(Real t, const Point & p) const
 {
   // Seed unit derivatives in x, y, z, t (indices 0-3) and read them back from the AD value
   ADPoint ad_p(p);
@@ -145,14 +145,14 @@ TransformedFunction::coordinateDerivatives(Real t, const Point & p) const
 }
 
 RealGradient
-TransformedFunction::gradient(Real t, const Point & p) const
+ParsedCoordinatesParsedFunction::gradient(Real t, const Point & p) const
 {
   const auto d = coordinateDerivatives(t, p);
   return RealGradient(d[0], d[1], d[2]);
 }
 
 Real
-TransformedFunction::timeDerivative(Real t, const Point & p) const
+ParsedCoordinatesParsedFunction::timeDerivative(Real t, const Point & p) const
 {
   return coordinateDerivatives(t, p)[3];
 }

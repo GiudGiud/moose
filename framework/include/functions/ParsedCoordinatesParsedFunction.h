@@ -19,14 +19,14 @@
  * Derivatives are propagated through the transforms and G by the chain rule, so AD
  * evaluation does not require JIT compilation.
  */
-class TransformedFunction : public Function,
-                            protected FunctionInterface,
-                            public FunctionParserUtils<false>
+class ParsedCoordinatesParsedFunction : public Function,
+                                        protected FunctionInterface,
+                                        public FunctionParserUtils<false>
 {
 public:
   static InputParameters validParams();
 
-  TransformedFunction(const InputParameters & parameters);
+  ParsedCoordinatesParsedFunction(const InputParameters & parameters);
 
   using Function::value;
   virtual Real value(Real t, const Point & p) const override;
