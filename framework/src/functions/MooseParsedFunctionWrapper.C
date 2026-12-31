@@ -9,18 +9,16 @@
 
 #include "MooseParsedFunctionWrapper.h"
 #include "FEProblem.h"
-#include "MooseVariableScalar.h"
-#include "Function.h"
-#include "MooseUtils.h"
 
 MooseParsedFunctionWrapper::MooseParsedFunctionWrapper(FEProblemBase & feproblem,
                                                        const std::string & function_str,
                                                        const std::vector<std::string> & vars,
                                                        const std::vector<std::string> & vals,
                                                        const THREAD_ID tid)
-  : _feproblem(feproblem), _function_str(function_str), _vars(vars), _vals_input(vals), _tid(tid)
+  : _function_str(function_str), _vars(vars), _symbols(feproblem, vals, tid)
 {
-  initialize();
+  for (const auto i : make_range(_symbols.size()))
+    _initial_vals.push_back(_symbols.initialValue(i));
 
   _function_ptr =
       std::make_unique<ParsedFunction<Real, RealGradient>>(_function_str, &_vars, &_initial_vals);
@@ -35,8 +33,7 @@ template <>
 Real
 MooseParsedFunctionWrapper::evaluate(Real t, const Point & p)
 {
-  update();
-  updateFunctionValues(t, p);
+  updateSymbols(t, p);
   return (*_function_ptr)(p, t);
 }
 
@@ -44,8 +41,7 @@ template <>
 DenseVector<Real>
 MooseParsedFunctionWrapper::evaluate(Real t, const Point & p)
 {
-  update();
-  updateFunctionValues(t, p);
+  updateSymbols(t, p);
   DenseVector<Real> output(LIBMESH_DIM);
   (*_function_ptr)(p, t, output);
   return output;
@@ -72,86 +68,23 @@ MooseParsedFunctionWrapper::evaluate(Real t, const Point & p)
 RealGradient
 MooseParsedFunctionWrapper::evaluateGradient(Real t, const Point & p)
 {
-  update();
-  updateFunctionValues(t, p);
+  updateSymbols(t, p);
   return _function_ptr->gradient(p, t);
 }
 
 Real
 MooseParsedFunctionWrapper::evaluateDot(Real t, const Point & p)
 {
-  update();
-  updateFunctionValues(t, p);
+  updateSymbols(t, p);
   return _function_ptr->dot(p, t);
 }
 
 void
-MooseParsedFunctionWrapper::initialize()
+MooseParsedFunctionWrapper::updateSymbols(Real t, const Point & pt)
 {
-  // Loop through all the input values supplied by the users.
-  for (unsigned int i = 0; i < _vals_input.size(); ++i)
-  {
-    // Case when a Postprocessor is found by the name given in the input values
-    ReporterName r_name(_vals_input[i], "value");
-    if (_feproblem.getReporterData().hasReporterValue<PostprocessorValue>(r_name))
-    {
-      const Real & pp_val = _feproblem.getPostprocessorValueByName(_vals_input[i]);
-      _initial_vals.push_back(pp_val);
-      _pp_vals.push_back(&pp_val);
-      _pp_index.push_back(i);
-    }
-
-    // Case when a scalar variable is found by the name given in the input values
-    else if (_feproblem.hasScalarVariable(_vals_input[i]))
-    {
-      auto & scalar_val = _feproblem.getScalarVariable(_tid, _vals_input[i]).sln()[0];
-      _initial_vals.push_back(scalar_val);
-      _scalar_vals.push_back(&scalar_val);
-      _scalar_index.push_back(i);
-    }
-
-    // Case when a function is found by the name given in the input values
-    else if (_feproblem.hasFunction(_vals_input[i]))
-    {
-      Function & fn = _feproblem.getFunction(_vals_input[i], _tid);
-      _initial_vals.push_back(0);
-      _functions.push_back(&fn);
-      _function_index.push_back(i);
-    }
-
-    // Case when a Real is supplied
-    else
-    {
-      Real val;
-      try
-      {
-        val = MooseUtils::convert<Real>(_vals_input[i], true);
-      }
-      catch (const std::invalid_argument & e)
-      {
-        mooseError("'No postprocessor, scalar variable, or function with the name '",
-                   _vals_input[i],
-                   "' found. ",
-                   e.what());
-      }
-      _initial_vals.push_back(val);
-    }
-  }
-}
-
-void
-MooseParsedFunctionWrapper::update()
-{
-  for (unsigned int i = 0; i < _pp_index.size(); ++i)
-    (*_addr[_pp_index[i]]) = (*_pp_vals[i]);
-
-  for (unsigned int i = 0; i < _scalar_index.size(); ++i)
-    (*_addr[_scalar_index[i]]) = (*_scalar_vals[i]);
-}
-
-void
-MooseParsedFunctionWrapper::updateFunctionValues(Real t, const Point & pt)
-{
-  for (unsigned int i = 0; i < _function_index.size(); ++i)
-    (*_addr[_function_index[i]]) = _functions[i]->value(t, pt);
+  // Constant symbols keep whatever they were last set to, which callers are allowed to change
+  // through getVarAddress(), so only the symbols that track something are refreshed here
+  for (const auto i : index_range(_addr))
+    if (!_symbols.isConstant(i))
+      (*_addr[i]) = _symbols.value(i, t, pt);
 }

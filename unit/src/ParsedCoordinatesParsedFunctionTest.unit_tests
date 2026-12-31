@@ -3,9 +3,9 @@
   issues = '#34789'
 
   [parsed_coordinates_parsed_function]
-    requirement = 'The Function system shall evaluate a function at coordinates and time given by '
-                  'parsed expressions, apply a parsed expression to the result, and reproduce the '
-                  'closed form of'
+    requirement = 'The Function system shall evaluate a parsed expression, whose symbols may name '
+                  'functions, at coordinates and time given by parsed expressions, apply a parsed '
+                  'expression to the result, and reproduce the closed form of'
     [value]
       type = GoogleTest
       unit_test = ParsedCoordinatesParsedFunctionTest.value

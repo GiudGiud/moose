@@ -28,7 +28,9 @@ E2 = 0.4
   []
   [diffusivity]
     type = ParsedCoordinatesParsedFunction
-    function = lnD
+    f_at_transformed_coords = 'lnD'
+    symbol_names = 'lnD'
+    symbol_values = 'lnD'
     x_transform = '1e4 / x'
     expression = 'exp(f) + A * y'
     constant_names = 'A'

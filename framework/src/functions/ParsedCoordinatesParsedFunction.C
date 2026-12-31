@@ -9,28 +9,38 @@
 
 #include "ParsedCoordinatesParsedFunction.h"
 
+#include "FEProblemBase.h"
+
 registerMooseObject("MooseApp", ParsedCoordinatesParsedFunction);
 
 InputParameters
 ParsedCoordinatesParsedFunction::validParams()
 {
   InputParameters params = Function::validParams();
+  params += MooseParsedFunctionBase::validParams();
   params += FunctionParserUtils<false>::validParams();
   params.addClassDescription(
-      "Evaluates a function at coordinates and time given by parsed expressions, and applies a "
-      "parsed expression to the result.");
-  params.addRequiredParam<FunctionName>("function",
-                                        "The function f evaluated at the transformed coordinates");
+      "Evaluates a parsed expression at coordinates and time given by parsed expressions, and "
+      "applies a parsed expression to the result.");
+  params.addRequiredCustomTypeParam<std::string>(
+      "f_at_transformed_coords",
+      "FunctionExpression",
+      "Expression giving the value f, in which x, y, z and t are the transformed coordinates and "
+      "time");
   for (const std::string coord : {"x", "y", "z", "t"})
-    params.addParam<std::string>(coord + "_transform",
-                                 coord,
-                                 "Expression in x, y, z, and t giving the " + coord +
-                                     " argument at which 'function' is evaluated");
-  params.addParam<std::string>(
+    params.addCustomTypeParam<std::string>(coord + "_transform",
+                                           coord,
+                                           "FunctionExpression",
+                                           "Expression in x, y, z, and t giving the transformed " +
+                                               coord +
+                                               " at which 'f_at_transformed_coords' is "
+                                               "evaluated");
+  params.addCustomTypeParam<std::string>(
       "expression",
       "f",
-      "Expression in x, y, z, t, and f giving the value of this function, where f is the value "
-      "of 'function' at the transformed coordinates");
+      "FunctionExpression",
+      "Expression in x, y, z, t, and f giving the value of this function, where f is the value of "
+      "'f_at_transformed_coords' at the transformed coordinates");
   params.addParam<std::vector<std::string>>(
       "constant_names", {}, "Names of constants used in the parsed expressions");
   params.addParam<std::vector<std::string>>(
@@ -42,26 +52,45 @@ ParsedCoordinatesParsedFunction::validParams()
 
 ParsedCoordinatesParsedFunction::ParsedCoordinatesParsedFunction(const InputParameters & parameters)
   : Function(parameters),
-    FunctionInterface(this),
-    FunctionParserUtils<false>(parameters),
-    _function(getFunction("function"))
+    MooseParsedFunctionBase(parameters),
+    FunctionParserUtils<false>(parameters)
 {
+  // 'f' names the value of 'f_at_transformed_coords' in the outer expression
+  for (const auto & var : _vars)
+    if (var == "f")
+      paramError("symbol_names",
+                 "The symbol 'f' is pre-declared as the value of 'f_at_transformed_coords' and "
+                 "must not be declared in 'symbol_names'");
+
   const std::vector<std::string> coords = {"x", "y", "z", "t"};
   for (const auto k : index_range(coords))
     setupParser(coords[k] + "_transform", coords, _transforms[k], _transform_derivatives[k]);
 
+  setupParser("f_at_transformed_coords", coords, _f, _f_derivatives);
   setupParser("expression", {"x", "y", "z", "t", "f"}, _expression, _expression_derivatives);
 }
 
 void
+ParsedCoordinatesParsedFunction::initialSetup()
+{
+  // Deferred to initialSetup so that functions named in 'symbol_values' have been constructed
+  if (!_symbols)
+    _symbols = std::make_unique<const ParsedFunctionSymbols>(
+        _pfb_feproblem, _vals, isParamValid("_tid") ? getParam<THREAD_ID>("_tid") : 0);
+}
+
+void
 ParsedCoordinatesParsedFunction::setupParser(const std::string & param_name,
-                                             const std::vector<std::string> & variables,
+                                             const std::vector<std::string> & coordinates,
                                              SymFunctionPtr & parser,
                                              std::vector<SymFunctionPtr> & derivatives)
 {
+  std::vector<std::string> variables = coordinates;
+  variables.insert(variables.end(), _vars.begin(), _vars.end());
+
   parser = std::make_shared<SymFunction>();
   parsedFunctionSetup(parser,
-                      getParam<std::string>(param_name),
+                      verifyFunction(getParam<std::string>(param_name)),
                       MooseUtils::join(variables, ","),
                       getParam<std::vector<std::string>>("constant_names"),
                       getParam<std::vector<std::string>>("constant_expressions"),
@@ -78,56 +107,65 @@ ParsedCoordinatesParsedFunction::setupParser(const std::string & param_name,
   }
 }
 
+template <typename T>
+T
+ParsedCoordinatesParsedFunction::evaluateParser(const SymFunctionPtr & parser,
+                                                const std::vector<SymFunctionPtr> & derivatives,
+                                                const std::vector<T> & args) const
+{
+  std::vector<Real> raw(args.size());
+  for (const auto i : index_range(args))
+    raw[i] = MetaPhysicL::raw_value(args[i]);
+
+  T out = FunctionParserUtils<false>::evaluate(parser, raw, name());
+
+  if constexpr (!std::is_same_v<T, Real>)
+    for (const auto i : index_range(args))
+      out.derivatives() +=
+          FunctionParserUtils<false>::evaluate(derivatives[i], raw, name()) * args[i].derivatives();
+
+  return out;
+}
+
+template <typename T>
+T
+ParsedCoordinatesParsedFunction::genericValue(const T & t, const GenericPoint<T> & p) const
+{
+  mooseAssert(_symbols, "Symbols should have been resolved in initialSetup");
+
+  // Arguments of the transforms and of G: the coordinates this function was called at, followed by
+  // the symbols evaluated there
+  std::vector<T> args = {p(0), p(1), p(2), t};
+  for (const auto m : make_range(_symbols->size()))
+    args.push_back(_symbols->value(m, t, p));
+
+  // The transformed coordinates
+  std::array<T, 4> q;
+  for (const auto k : index_range(q))
+    q[k] = evaluateParser(_transforms[k], _transform_derivatives[k], args);
+
+  // f, whose symbols are evaluated at the transformed coordinates
+  const GenericPoint<T> transformed(q[0], q[1], q[2]);
+  std::vector<T> f_args = {q[0], q[1], q[2], q[3]};
+  for (const auto m : make_range(_symbols->size()))
+    f_args.push_back(_symbols->value(m, q[3], transformed));
+  const T f = evaluateParser(_f, _f_derivatives, f_args);
+
+  // G takes f between the coordinates and the symbols
+  args.insert(args.begin() + 4, f);
+  return evaluateParser(_expression, _expression_derivatives, args);
+}
+
 Real
 ParsedCoordinatesParsedFunction::value(Real t, const Point & p) const
 {
-  // Arguments of G; the transforms only read the leading (x, y, z, t)
-  std::vector<Real> args = {p(0), p(1), p(2), t, 0.0};
-
-  std::array<Real, 4> q;
-  for (const auto k : index_range(q))
-    q[k] = FunctionParserUtils<false>::evaluate(_transforms[k], args, name());
-
-  args[4] = _function.value(q[3], Point(q[0], q[1], q[2]));
-  return FunctionParserUtils<false>::evaluate(_expression, args, name());
+  return genericValue(t, p);
 }
 
 ADReal
 ParsedCoordinatesParsedFunction::value(const ADReal & t, const ADPoint & p) const
 {
-  const std::array<const ADReal *, 4> in = {&p(0), &p(1), &p(2), &t};
-
-  // Arguments of G; the transforms only read the leading (x, y, z, t)
-  std::vector<Real> args = {MetaPhysicL::raw_value(p(0)),
-                            MetaPhysicL::raw_value(p(1)),
-                            MetaPhysicL::raw_value(p(2)),
-                            MetaPhysicL::raw_value(t),
-                            0.0};
-
-  // Chain rule through the transforms: dQ_k = sum_j (dQ_k/dq_j) dq_j
-  std::array<ADReal, 4> q;
-  for (const auto k : index_range(q))
-  {
-    q[k] = FunctionParserUtils<false>::evaluate(_transforms[k], args, name());
-    for (const auto j : index_range(in))
-      q[k].derivatives() +=
-          FunctionParserUtils<false>::evaluate(_transform_derivatives[k][j], args, name()) *
-          in[j]->derivatives();
-  }
-
-  const ADReal f = _function.value(q[3], ADPoint(q[0], q[1], q[2]));
-  args[4] = MetaPhysicL::raw_value(f);
-
-  // Chain rule through G: dg = sum_j (dG/dq_j) dq_j + (dG/df) df
-  ADReal g = FunctionParserUtils<false>::evaluate(_expression, args, name());
-  g.derivatives() = FunctionParserUtils<false>::evaluate(_expression_derivatives[4], args, name()) *
-                    f.derivatives();
-  for (const auto j : index_range(in))
-    g.derivatives() +=
-        FunctionParserUtils<false>::evaluate(_expression_derivatives[j], args, name()) *
-        in[j]->derivatives();
-
-  return g;
+  return genericValue(t, p);
 }
 
 std::array<Real, 4>

@@ -12,6 +12,7 @@
 // MOOSE includes
 #include "MooseError.h"
 #include "MooseTypes.h"
+#include "ParsedFunctionSymbols.h"
 
 #include "libmesh/parsed_function.h"
 
@@ -21,7 +22,6 @@
 
 // Forward declarations
 class FEProblemBase;
-class Function;
 
 /**
  * A wrapper class for creating and evaluating parsed functions via the
@@ -74,17 +74,14 @@ public:
   Real evaluateDot(Real t, const Point & p);
 
 private:
-  /// Reference to the FEProblemBase object
-  FEProblemBase & _feproblem;
-
   /// Reference to the string containing the function to evaluate
   const std::string & _function_str;
 
   /// List of variables supplied from the user
   const std::vector<std::string> & _vars;
 
-  /// List of the values for the variables supplied by the user
-  const std::vector<std::string> & _vals_input;
+  /// The quantities named by the values the user supplied for _vars
+  const ParsedFunctionSymbols _symbols;
 
   /// Storage for the initial values of _vars variables used by the libMesh::ParsedFunction object
   std::vector<Real> _initial_vals;
@@ -92,45 +89,13 @@ private:
   /// Pointer to the libMesh::ParsedFunction object
   std::unique_ptr<libMesh::ParsedFunction<Real>> _function_ptr;
 
-  /// Stores indices into _addr variable that are connected to Postprocessors
-  std::vector<unsigned int> _pp_index;
-
-  /// Vector of pointers to postprocessor values this parsed function is using
-  std::vector<const Real *> _pp_vals;
-
-  /// Stores indicies into _addr variable that are connected to Scalar Variables
-  std::vector<unsigned int> _scalar_index;
-
-  /// Vector of pointers to scalar variables values
-  std::vector<const Real *> _scalar_vals;
-
-  /// Stores indices into _addr that are connected to Functions this libMesh::ParsedFunction is using
-  std::vector<unsigned int> _function_index;
-
-  /// Vector of Functions this parsed function is using
-  std::vector<const Function *> _functions;
-
   /// Pointers to the variables that store the values of _vars inside the libMesh::ParsedFunction object
   std::vector<Real *> _addr;
 
-  /// The thread id passed from owning Function object
-  const THREAD_ID _tid;
-
   /**
-   * Initialization method that prepares the _vars and _initial_vals for use
-   * by the libMesh::ParsedFunction object allocated in the constructor
+   * Copies the current symbol values into the libMesh::ParsedFunction object
    */
-  void initialize();
-
-  /**
-   * Updates postprocessor and scalar values for use in the libMesh::ParsedFunction
-   */
-  void update();
-
-  /**
-   * Updates function values for use in the libMesh::ParsedFunction
-   */
-  void updateFunctionValues(Real t, const Point & pt);
+  void updateSymbols(Real t, const Point & pt);
 
   // moose_unit needs access
   friend class ParsedFunctionTest;

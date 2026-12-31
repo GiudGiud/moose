@@ -19,13 +19,9 @@
 []
 
 [Functions]
-  [f]
-    type = ParsedFunction
-    expression = 'sin(x) * y^2 + z * t + x * t^2'
-  []
   [g]
     type = ParsedCoordinatesParsedFunction
-    function = f
+    f_at_transformed_coords = 'sin(x) * y^2 + z * t + x * t^2'
     x_transform = 'x * y'
     y_transform = 'y + t'
     z_transform = 'z^2'
