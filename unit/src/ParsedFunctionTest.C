@@ -31,11 +31,12 @@ ParsedFunctionTest::getParams()
 }
 
 MooseParsedFunction &
-ParsedFunctionTest::buildFunction(InputParameters & params)
+ParsedFunctionTest::buildFunction(InputParameters & params, const std::string & name)
 {
-  const std::string name = "test" + std::to_string(function_index++);
-  _fe_problem->addFunction("ParsedFunction", name, params);
-  auto & f = _fe_problem->getFunction(name);
+  const std::string function_name =
+      name.empty() ? "test" + std::to_string(function_index++) : name;
+  _fe_problem->addFunction("ParsedFunction", function_name, params);
+  auto & f = _fe_problem->getFunction(function_name);
   auto parsed_f = dynamic_cast<MooseParsedFunction *>(&f);
   mooseAssert(parsed_f, "Failed to cast");
   return *parsed_f;
@@ -302,4 +303,43 @@ TEST_F(ParsedFunctionTest, testConstants)
   EXPECT_NEAR(0, f2.value(0, 1), 0.0000001);
   EXPECT_NEAR(1, f2.value(0, 0.5), 0.0000001);
   EXPECT_NEAR(-1, f2.value(0, 1.5), 0.0000001);
+}
+
+TEST_F(ParsedFunctionTest, symbolDerivatives)
+{
+  // Two functions that can differentiate themselves, to be used as symbols
+  auto f_params = getParams();
+  f_params.set<std::string>("expression") = "x*x*t";
+  auto & f = buildFunction(f_params, "f_function");
+  f.initialSetup();
+
+  auto g_params = getParams();
+  g_params.set<std::string>("expression") = "y + t*t*t";
+  auto & g = buildFunction(g_params, "g_function");
+  g.initialSetup();
+
+  // q is a constant symbol, which contributes nothing to either derivative
+  auto params = getParams();
+  params.set<std::string>("expression") = "f*g + q*x";
+  params.set<std::vector<std::string>>("symbol_names") = {"f", "g", "q"};
+  params.set<std::vector<std::string>>("symbol_values") = {"f_function", "g_function", "2"};
+  auto & fg = buildFunction(params);
+  fg.initialSetup();
+
+  const Real t = 2;
+  const Point p(3, 5, 7);
+
+  // f = x^2 t and g = y + t^3 at (x, y, z, t) = (3, 5, 7, 2)
+  const Real f_value = 9 * 2;
+  const Real g_value = 5 + 8;
+  EXPECT_DOUBLE_EQ(fg.value(t, p), f_value * g_value + 2 * 3);
+
+  // grad(f g) = g grad(f) + f grad(g), with grad(f) = (2 x t, 0, 0) and grad(g) = (0, 1, 0)
+  const RealGradient gradient = fg.gradient(t, p);
+  EXPECT_DOUBLE_EQ(gradient(0), g_value * 2 * 3 * 2 + 2);
+  EXPECT_DOUBLE_EQ(gradient(1), f_value);
+  EXPECT_DOUBLE_EQ(gradient(2), 0);
+
+  // d(f g)/dt = g df/dt + f dg/dt, with df/dt = x^2 and dg/dt = 3 t^2
+  EXPECT_DOUBLE_EQ(fg.timeDerivative(t, p), g_value * 9 + f_value * 3 * 4);
 }

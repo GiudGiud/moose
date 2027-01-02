@@ -23,7 +23,8 @@ public:
 protected:
   libMesh::ParsedFunction<Real> * fptr(MooseParsedFunction & f);
   InputParameters getParams();
-  MooseParsedFunction & buildFunction(InputParameters & params);
+  /// Adds a ParsedFunction to the problem, under \p name if one is given
+  MooseParsedFunction & buildFunction(InputParameters & params, const std::string & name = "");
 
   unsigned int function_index = 0;
 };

@@ -1,0 +1,12 @@
+[Tests]
+  design = 'source/functions/MooseParsedFunction.md'
+  issues = '#34789'
+
+  [symbol_derivatives]
+    type = GoogleTest
+    unit_test = ParsedFunctionTest.symbolDerivatives
+    requirement = 'The ParsedFunction object shall differentiate its expression with respect to '
+                  'space and time through the symbols of that expression, so that a symbol naming '
+                  'another function contributes the derivatives of that function.'
+  []
+[]
