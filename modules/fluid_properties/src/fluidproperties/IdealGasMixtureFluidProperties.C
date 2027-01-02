@@ -147,6 +147,45 @@ IdealGasMixtureFluidProperties::getSecondaryFluidProperties(unsigned int i) cons
   return *_component_fps[i + 1];
 }
 
+const SinglePhaseFluidProperties &
+IdealGasMixtureFluidProperties::getComponentFluidProperties(unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Requested component index too high.");
+  return *_component_fps[i];
+}
+
+Real
+IdealGasMixtureFluidProperties::componentEnthalpy(Real p, Real T, unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Requested component index too high.");
+  return _component_fps[i]->h_from_p_T(p, T);
+}
+
+ADReal
+IdealGasMixtureFluidProperties::componentEnthalpy(const ADReal & p,
+                                                  const ADReal & T,
+                                                  unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Requested component index too high.");
+  return _component_fps[i]->h_from_p_T(p, T);
+}
+
+Real
+IdealGasMixtureFluidProperties::componentIsobaricSpecificHeat(Real p, Real T, unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Requested component index too high.");
+  return _component_fps[i]->cp_from_p_T(p, T);
+}
+
+ADReal
+IdealGasMixtureFluidProperties::componentIsobaricSpecificHeat(const ADReal & p,
+                                                              const ADReal & T,
+                                                              unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Requested component index too high.");
+  return _component_fps[i]->cp_from_p_T(p, T);
+}
+
 template <typename CppType>
 std::vector<CppType>
 IdealGasMixtureFluidProperties::secondaryToAllMassFractions_templ(
@@ -291,6 +330,38 @@ std::vector<Real>
 IdealGasMixtureFluidProperties::molarFractionsFromMassFractions(const std::vector<Real> & x) const
 {
   return molarFractionsFromMassFractions_templ(x);
+}
+
+template <typename CppType>
+std::vector<CppType>
+IdealGasMixtureFluidProperties::massFractionsFromMolarFractions_templ(
+    const std::vector<CppType> & psi) const
+{
+  mooseAssert(psi.size() == _n_components, "Size mismatch");
+
+  // The mixture molar mass is the average of the component molar masses weighted by molar fraction
+  CppType M = 0;
+  for (const auto i : make_range(_n_components))
+    M += psi[i] * _component_fps[i]->molarMass();
+
+  std::vector<CppType> x(_n_components);
+  for (const auto i : make_range(_n_components))
+    x[i] = psi[i] * _component_fps[i]->molarMass() / M;
+
+  return x;
+}
+
+std::vector<ADReal>
+IdealGasMixtureFluidProperties::massFractionsFromMolarFractions(
+    const std::vector<ADReal> & psi) const
+{
+  return massFractionsFromMolarFractions_templ(psi);
+}
+
+std::vector<Real>
+IdealGasMixtureFluidProperties::massFractionsFromMolarFractions(const std::vector<Real> & psi) const
+{
+  return massFractionsFromMolarFractions_templ(psi);
 }
 
 template <typename CppType>

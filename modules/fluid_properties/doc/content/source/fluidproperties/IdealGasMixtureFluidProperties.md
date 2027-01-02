@@ -58,7 +58,13 @@ s(p, T) = \sum\limits_k \xi_k s_k(p_k, T) \,.
 
 Components with a zero molar fraction do not contribute to this sum.
 
-The specific enthalpy $h$ follows the same mass-fraction-weighted sum.
+The specific enthalpy $h$ follows the same mass-fraction-weighted sum, and the per-component
+specific enthalpies $h_k$ and isobaric specific heats $c_{p,k}$ that it sums, which an
+interdiffusion energy flux $\sum_k h_k j_k$ weights with the component mass diffusion fluxes $j_k$,
+are available as `componentEnthalpy(p, T, k)` and `componentIsobaricSpecificHeat(p, T, k)`. The
+molar fractions follow from the mass fractions with `molarFractionsFromMassFractions(x)` and the
+mass fractions from the molar fractions with `massFractionsFromMolarFractions(psi)`, using the
+relations above.
 
 The temperature is computed from the specific volume $v$ and the specific internal energy $e$
 by solving

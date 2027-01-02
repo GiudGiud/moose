@@ -46,6 +46,34 @@ public:
   getSecondaryFluidProperties(unsigned int i = 0) const override;
 
   /**
+   * Gets the fluid properties of a component
+   *
+   * @param[in] i   Index of the component (0 is the primary component)
+   */
+  const SinglePhaseFluidProperties & getComponentFluidProperties(unsigned int i) const;
+
+  /**
+   * Computes the specific enthalpy of a component, which an interdiffusion energy flux
+   * sum_k h_k j_k weights with the mass diffusion flux of that component [J/kg]
+   *
+   * @param[in] p   Pressure [Pa]
+   * @param[in] T   Temperature [K]
+   * @param[in] i   Index of the component (0 is the primary component)
+   */
+  Real componentEnthalpy(Real p, Real T, unsigned int i) const;
+  ADReal componentEnthalpy(const ADReal & p, const ADReal & T, unsigned int i) const;
+
+  /**
+   * Computes the isobaric specific heat of a component [J/(kg K)]
+   *
+   * @param[in] p   Pressure [Pa]
+   * @param[in] T   Temperature [K]
+   * @param[in] i   Index of the component (0 is the primary component)
+   */
+  Real componentIsobaricSpecificHeat(Real p, Real T, unsigned int i) const;
+  ADReal componentIsobaricSpecificHeat(const ADReal & p, const ADReal & T, unsigned int i) const;
+
+  /**
    * Computes all mass fractions
    *
    * @param[in] x_secondary   Secondary mass fractions
@@ -99,6 +127,20 @@ public:
   std::vector<CppType> molarFractionsFromMassFractions_templ(const std::vector<CppType> & x) const;
   std::vector<ADReal> molarFractionsFromMassFractions(const std::vector<ADReal> & x) const;
   std::vector<Real> molarFractionsFromMassFractions(const std::vector<Real> & x) const;
+
+  /// Keeps the version of the base class, which takes the molar masses of the components
+  using VaporMixtureFluidProperties::massFractionsFromMolarFractions;
+
+  /**
+   * Computes mass fractions, the inverse of molarFractionsFromMassFractions
+   *
+   * @param[in] psi   All molar fractions
+   */
+  template <typename CppType>
+  std::vector<CppType>
+  massFractionsFromMolarFractions_templ(const std::vector<CppType> & psi) const;
+  std::vector<ADReal> massFractionsFromMolarFractions(const std::vector<ADReal> & psi) const;
+  std::vector<Real> massFractionsFromMolarFractions(const std::vector<Real> & psi) const;
 
   override_property(p, v, e);
   override_property(T, v, e);

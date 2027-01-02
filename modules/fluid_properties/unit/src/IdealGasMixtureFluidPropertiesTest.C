@@ -523,6 +523,91 @@ TEST_F(IdealGasMixtureFluidPropertiesTest, enthalpyAdDerivatives)
                       0.7);
 }
 
+TEST_F(IdealGasMixtureFluidPropertiesTest, componentProperties)
+{
+  // The per-component enthalpies and isobaric specific heats are those of the component fluid
+  // properties, and their mass fraction weighted sums are the mixture properties
+  const Real p = 1e5;
+  const Real T = 400;
+  const std::vector<Real> x = {0.3, 0.7};
+
+  const std::vector<const IdealGasFluidProperties *> components = {_fp_steam, _fp_nitrogen};
+  Real h_sum = 0, cp_sum = 0;
+  for (const auto i : index_range(components))
+  {
+    REL_TEST(
+        _fp_mix->componentEnthalpy(p, T, i), components[i]->h_from_p_T(p, T), REL_TOL_CONSISTENCY);
+    REL_TEST(_fp_mix->componentIsobaricSpecificHeat(p, T, i),
+             components[i]->cp_from_p_T(p, T),
+             REL_TOL_CONSISTENCY);
+    EXPECT_EQ(&_fp_mix->getComponentFluidProperties(i), components[i]);
+    h_sum += x[i] * _fp_mix->componentEnthalpy(p, T, i);
+    cp_sum += x[i] * _fp_mix->componentIsobaricSpecificHeat(p, T, i);
+  }
+  const std::vector<Real> x_secondary = {x[1]};
+  REL_TEST(h_sum, _fp_mix->h_from_p_T(p, T, x_secondary), REL_TOL_CONSISTENCY);
+  REL_TEST(cp_sum, _fp_mix->cp_from_p_T(p, T, x_secondary), REL_TOL_CONSISTENCY);
+
+  // The automatic differentiation versions agree with the Real ones and carry the derivative with
+  // respect to temperature, the specific heat, of a component whose specific heats depend on it.
+  // Derivative index 0 is temperature.
+  const auto & air = buildNASA7Mixture({"N2", "O2"}, "component_air");
+  DNDerivativeType dT_dT;
+  Moose::derivInsert(dT_dT, 0, 1);
+  const ADReal T_ad(T, dT_dT);
+  for (const auto i : make_range(2u))
+  {
+    const ADReal h_ad = air.componentEnthalpy(ADReal(p), T_ad, i);
+    REL_TEST(h_ad, air.componentEnthalpy(p, T, i), REL_TOL_CONSISTENCY);
+    REL_TEST(
+        h_ad.derivatives()[0], air.componentIsobaricSpecificHeat(p, T, i), REL_TOL_CONSISTENCY);
+    REL_TEST(air.componentIsobaricSpecificHeat(ADReal(p), T_ad, i),
+             air.componentIsobaricSpecificHeat(p, T, i),
+             REL_TOL_CONSISTENCY);
+  }
+}
+
+TEST_F(IdealGasMixtureFluidPropertiesTest, massAndMolarFractions)
+{
+  // The mass fractions from the molar fractions invert the molar fractions from the mass fractions
+  const std::vector<std::vector<Real>> mass_fractions = {
+      {0.3, 0.7}, {0.5, 0.5}, {1.0, 0.0}, {0.0, 1.0}};
+  for (const auto & x : mass_fractions)
+  {
+    const auto psi = _fp_mix->molarFractionsFromMassFractions(x);
+
+    // The molar fractions sum to one, as the mass fractions do
+    REL_TEST(psi[0] + psi[1], 1.0, REL_TOL_CONSISTENCY);
+
+    const auto x_round_trip = _fp_mix->massFractionsFromMolarFractions(psi);
+    for (const auto i : index_range(x))
+      ABS_TEST(x_round_trip[i], x[i], REL_TOL_CONSISTENCY);
+  }
+
+  // Equal molar fractions give mass fractions in the ratio of the molar masses
+  const Real M_steam = _fp_steam->molarMass();
+  const Real M_nitrogen = _fp_nitrogen->molarMass();
+  const auto x_equimolar = _fp_mix->massFractionsFromMolarFractions(std::vector<Real>{0.5, 0.5});
+  REL_TEST(x_equimolar[0], M_steam / (M_steam + M_nitrogen), REL_TOL_CONSISTENCY);
+  REL_TEST(x_equimolar[1], M_nitrogen / (M_steam + M_nitrogen), REL_TOL_CONSISTENCY);
+
+  // The automatic differentiation version agrees with the Real one and carries the derivatives
+  // with respect to the molar fractions
+  DNDerivativeType dpsi_dpsi;
+  Moose::derivInsert(dpsi_dpsi, 0, 1);
+  const std::vector<ADReal> psi_ad = {ADReal(0.4, dpsi_dpsi), ADReal(0.6)};
+  const auto x_ad = _fp_mix->massFractionsFromMolarFractions(psi_ad);
+  const auto x_real = _fp_mix->massFractionsFromMolarFractions(std::vector<Real>{0.4, 0.6});
+  const Real h = REL_PERTURBATION * 0.4;
+  for (const auto i : index_range(x_real))
+  {
+    REL_TEST(x_ad[i], x_real[i], REL_TOL_CONSISTENCY);
+    const auto x_plus = _fp_mix->massFractionsFromMolarFractions(std::vector<Real>{0.4 + h, 0.6});
+    const auto x_minus = _fp_mix->massFractionsFromMolarFractions(std::vector<Real>{0.4 - h, 0.6});
+    REL_TEST(x_ad[i].derivatives()[0], (x_plus[i] - x_minus[i]) / (2 * h), REL_TOL_DERIVATIVE);
+  }
+}
+
 TEST_F(IdealGasMixtureFluidPropertiesTest, entropySingleComponent)
 {
   // A mixture with only one component present has the entropy of that component
