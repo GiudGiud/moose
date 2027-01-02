@@ -105,6 +105,8 @@ public:
   override_property(v, p, T);
   override_property(rho, p, T);
   override_property(e, p, T);
+  override_property(h, p, T);
+  override_property(T, p, h);
   override_property(s, p, T);
   override_property(c, p, T);
   override_property(cp, p, T);
@@ -186,4 +188,23 @@ private:
   /// Implements the deprecated mixtureSpecificHeatRatio(x)
   template <typename CppType>
   CppType constantSpecificHeatRatio(const std::vector<CppType> & x) const;
+
+  /**
+   * Computes the temperature from a mass-specific energy of the mixture, either the specific
+   * internal energy or the specific enthalpy, which do not depend on pressure for an ideal gas, by
+   * solving energy = sum_k x_k z_k(T) for the temperature. When all components have constant
+   * specific heats, the energy is linear in temperature and the temperature follows explicitly;
+   * otherwise it comes from Newton's method.
+   *
+   * @param[in] energy     Specific internal energy or specific enthalpy [J/kg]
+   * @param[in] x          All mass fractions
+   * @param[in] enthalpy   Whether the energy is the specific enthalpy rather than the specific
+   *                       internal energy
+   * @param[in] caller     Name of the calling property function, for error messages
+   */
+  template <typename CppType>
+  CppType temperatureFromEnergy(const CppType & energy,
+                                const std::vector<CppType> & x,
+                                bool enthalpy,
+                                const std::string & caller) const;
 };

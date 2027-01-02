@@ -50,6 +50,7 @@ registerMooseObject("FluidPropertiesApp", IdealGasMixtureFluidProperties);
 // clang-format off
 define_mass_specific_prop_from_p_T(v)
 define_mass_specific_prop_from_p_T(e)
+define_mass_specific_prop_from_p_T(h)
 define_mass_specific_prop_from_p_T(cp)
 define_mass_specific_prop_from_p_T(cv)
 
@@ -401,71 +402,78 @@ IdealGasMixtureFluidProperties::p_from_v_e(Real v,
 
 template <typename CppType>
 CppType
-IdealGasMixtureFluidProperties::T_from_v_e_templ(const CppType & /*v*/,
-                                                 const CppType & e,
-                                                 const std::vector<CppType> & x_secondary) const
+IdealGasMixtureFluidProperties::temperatureFromEnergy(const CppType & energy,
+                                                      const std::vector<CppType> & x,
+                                                      const bool enthalpy,
+                                                      const std::string & caller) const
 {
-  const auto x = secondaryToAllMassFractions(x_secondary);
   mooseAssert(x.size() == _n_components, "Size mismatch");
 
-  // The internal energy and specific heats of an ideal gas do not depend on pressure, so the
-  // components are evaluated at zero pressure
-  if (_constant_specific_heats)
-  {
-    // The internal energy of each component is linear in temperature, e_k(T) = e_k(0) + cv_k T, so
-    // the temperature follows explicitly
-    CppType e0_sum = 0;
-    CppType cv_sum = 0;
-    for (const auto i : make_range(_n_components))
-    {
-      e0_sum += x[i] * _component_fps[i]->e_from_p_T(0.0, 0.0);
-      cv_sum += x[i] * _component_fps[i]->cv_from_p_T(0.0, 0.0);
-    }
-    return (e - e0_sum) / cv_sum;
-  }
-
-  // Mixture internal energy and isochoric specific heat at a temperature
-  const auto e_cv_from_T = [this, &x](const CppType & T, CppType & e_T, CppType & cv_T)
+  // Mixture energy and the corresponding specific heat, its derivative with respect to temperature,
+  // at a temperature. The internal energy, enthalpy, and specific heats of an ideal gas do not
+  // depend on pressure, so the components are evaluated at zero pressure.
+  const auto energy_c_from_T = [this, &x, enthalpy](const CppType & T, CppType & z_T, CppType & c_T)
   {
     const CppType p = 0;
-    e_T = 0;
-    cv_T = 0;
+    z_T = 0;
+    c_T = 0;
     for (const auto i : make_range(_n_components))
     {
-      e_T += x[i] * _component_fps[i]->e_from_p_T(p, T);
-      cv_T += x[i] * _component_fps[i]->cv_from_p_T(p, T);
+      z_T += x[i] *
+             (enthalpy ? _component_fps[i]->h_from_p_T(p, T) : _component_fps[i]->e_from_p_T(p, T));
+      c_T += x[i] * (enthalpy ? _component_fps[i]->cp_from_p_T(p, T)
+                              : _component_fps[i]->cv_from_p_T(p, T));
     }
   };
 
+  if (_constant_specific_heats)
+  {
+    // The energy of each component is linear in temperature, z_k(T) = z_k(0) + c_k T, so the
+    // temperature follows explicitly
+    CppType z0_sum, c_sum;
+    energy_c_from_T(CppType(0), z0_sum, c_sum);
+    return (energy - z0_sum) / c_sum;
+  }
+
   const Real T0 = _T_newton_start;
 
-  // The internal energy can be close to zero, where the convergence test of NewtonSolve, which is
-  // relative to the target value, would demand accuracy below roundoff. Solve e(T) + shift =
-  // e + shift instead, with the shift cv T - e(T) at T0. Both sides are then close to cv T, and the
-  // convergence test bounds the relative error in temperature.
-  CppType e0, cv0;
-  e_cv_from_T(CppType(T0), e0, cv0);
-  const Real shift = MetaPhysicL::raw_value(cv0) * T0 - MetaPhysicL::raw_value(e0);
+  // The energy can be close to zero, where the convergence test of NewtonSolve, which is relative
+  // to the target value, would demand accuracy below roundoff. Solve z(T) + shift = energy + shift
+  // instead, with the shift c T - z(T) at T0. Both sides are then close to c T, and the convergence
+  // test bounds the relative error in temperature.
+  CppType z0, c0;
+  energy_c_from_T(CppType(T0), z0, c0);
+  const Real shift = MetaPhysicL::raw_value(c0) * T0 - MetaPhysicL::raw_value(z0);
 
-  const auto shifted_e = [&e_cv_from_T, shift](const CppType & /*e*/,
-                                               const CppType & T,
-                                               CppType & e_T,
-                                               CppType & de_T_de,
-                                               CppType & de_T_dT)
+  const auto shifted_energy = [&energy_c_from_T, shift](const CppType & /*energy*/,
+                                                        const CppType & T,
+                                                        CppType & z_T,
+                                                        CppType & dz_T_denergy,
+                                                        CppType & dz_T_dT)
   {
-    e_cv_from_T(T, e_T, de_T_dT);
-    e_T += shift;
-    de_T_de = 0;
+    energy_c_from_T(T, z_T, dz_T_dT);
+    z_T += shift;
+    dz_T_denergy = 0;
   };
 
   // Relative tolerance of the Newton iteration, the default of the corresponding parameter of
   // SinglePhaseFluidProperties. Newton's method applies one more update after it converges, so the
   // temperature is accurate to roundoff.
   const Real tolerance = 1e-8;
-  const CppType target = e + shift;
+  const CppType target = energy + shift;
   return FluidPropertiesUtils::NewtonSolve(
-             e, target, T0, tolerance, shifted_e, name() + "::T_from_v_e")
+             energy, target, T0, tolerance, shifted_energy, name() + "::" + caller)
       .first;
+}
+
+template <typename CppType>
+CppType
+IdealGasMixtureFluidProperties::T_from_v_e_templ(const CppType & /*v*/,
+                                                 const CppType & e,
+                                                 const std::vector<CppType> & x_secondary) const
+{
+  return temperatureFromEnergy(
+      e, secondaryToAllMassFractions(x_secondary), /*enthalpy=*/false, "T_from_v_e");
 }
 
 ADReal
@@ -482,6 +490,32 @@ IdealGasMixtureFluidProperties::T_from_v_e(Real v,
                                            const std::vector<Real> & x_secondary) const
 {
   return T_from_v_e_templ(v, e, x_secondary);
+}
+
+template <typename CppType>
+CppType
+IdealGasMixtureFluidProperties::T_from_p_h_templ(const CppType & /*p*/,
+                                                 const CppType & h,
+                                                 const std::vector<CppType> & x_secondary) const
+{
+  return temperatureFromEnergy(
+      h, secondaryToAllMassFractions(x_secondary), /*enthalpy=*/true, "T_from_p_h");
+}
+
+ADReal
+IdealGasMixtureFluidProperties::T_from_p_h(const ADReal & p,
+                                           const ADReal & h,
+                                           const std::vector<ADReal> & x_secondary) const
+{
+  return T_from_p_h_templ(p, h, x_secondary);
+}
+
+Real
+IdealGasMixtureFluidProperties::T_from_p_h(Real p,
+                                           Real h,
+                                           const std::vector<Real> & x_secondary) const
+{
+  return T_from_p_h_templ(p, h, x_secondary);
 }
 
 template <typename CppType>

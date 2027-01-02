@@ -58,23 +58,28 @@ s(p, T) = \sum\limits_k \xi_k s_k(p_k, T) \,.
 
 Components with a zero molar fraction do not contribute to this sum.
 
+The specific enthalpy $h$ follows the same mass-fraction-weighted sum.
+
 The temperature is computed from the specific volume $v$ and the specific internal energy $e$
 by solving
 
 !equation
 e = \sum\limits_k \xi_k e_k(T)
 
-for $T$; the internal energy of an ideal gas does not depend on pressure. When all components have
-constant specific heats, the internal energy is linear in temperature and $T$ follows explicitly.
+for $T$; the internal energy of an ideal gas does not depend on pressure. The temperature from the
+pressure and the specific enthalpy solves the same equation with the enthalpies and isobaric
+specific heats of the components in place of their internal energies and isochoric specific heats;
+the enthalpy of an ideal gas does not depend on pressure either. When all components have
+constant specific heats, the energy is linear in temperature and $T$ follows explicitly.
 Otherwise, $T$ is found with the 1D Newton solver of the
 [fluid properties utilities](utils/FluidPropertiesUtils.md), starting at the lowest of the start
 temperatures of the components whose specific heats are not constant. For NASA 7-coefficient
 components, these are the upper ends of the temperature ranges of their data, above the solution,
 for the reasons given in [NASA7IdealGasFluidProperties.md]. The equation is offset by a constant that makes both of its
-sides close to $c_v T$, where $c_v$ is the mixture isochoric specific heat, so that the convergence
-test of the solver bounds the relative error in temperature even where the internal energy is close
-to zero. The pressure then follows from the ideal gas law, $p = R T / (M v)$, where $R$ is the
-universal gas constant.
+sides close to $c T$, where $c$ is the corresponding mixture specific heat, so that the convergence
+test of the solver bounds the relative error in temperature even where the energy is close
+to zero. In the case of the specific volume and internal energy, the pressure then follows from the
+ideal gas law, $p = R T / (M v)$, where $R$ is the universal gas constant.
 
 Transport properties such as dynamic viscosity $\mu$ and thermal conductivity $k$ are combined
 from the component properties evaluated at the mixture temperature and pressure with the rule

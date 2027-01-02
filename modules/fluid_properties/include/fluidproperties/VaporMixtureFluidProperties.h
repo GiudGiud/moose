@@ -131,6 +131,8 @@ public:
   propfunc(v, p, T)
   propfunc(rho, p, T)
   propfunc(e, p, T)
+  propfunc(h, p, T)
+  propfunc(T, p, h)
   propfunc(s, p, T)
   propfunc(c, p, T)
   propfunc(cp, p, T)
@@ -225,6 +227,8 @@ protected:
   using VaporMixtureFluidProperties::v_from_p_T;                                                   \
   using VaporMixtureFluidProperties::s_from_p_T;                                                   \
   using VaporMixtureFluidProperties::e_from_p_T;                                                   \
+  using VaporMixtureFluidProperties::h_from_p_T;                                                   \
+  using VaporMixtureFluidProperties::T_from_p_h;                                                   \
   using VaporMixtureFluidProperties::c_from_p_T;                                                   \
   using VaporMixtureFluidProperties::cp_from_p_T;                                                  \
   using VaporMixtureFluidProperties::cv_from_p_T;                                                  \

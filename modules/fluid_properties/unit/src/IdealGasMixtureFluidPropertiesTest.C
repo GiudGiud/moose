@@ -444,6 +444,85 @@ TEST_F(IdealGasMixtureFluidPropertiesTest, binaryDiffusion)
   EXPECT_THROW(_fp_mix->binaryDiffusionCoefficient(p, T, 0, 1), std::exception);
 }
 
+TEST_F(IdealGasMixtureFluidPropertiesTest, enthalpy)
+{
+  // The specific enthalpy of the mixture is its specific internal energy plus p v, and the mass
+  // fraction weighted sum of the component enthalpies
+  const Real p = 1e5;
+  const Real T = 400;
+  const std::vector<Real> x = {0.7};
+
+  const Real h = _fp_mix->h_from_p_T(p, T, x);
+  REL_TEST(h, _fp_mix->e_from_p_T(p, T, x) + p * _fp_mix->v_from_p_T(p, T, x), REL_TOL_CONSISTENCY);
+  REL_TEST(h,
+           0.3 * _fp_steam->h_from_p_T(p, T) + 0.7 * _fp_nitrogen->h_from_p_T(p, T),
+           REL_TOL_CONSISTENCY);
+
+  // The temperature from the pressure and enthalpy inverts the enthalpy from the pressure and
+  // temperature. The components have constant specific heats, so the temperature is explicit.
+  REL_TEST(_fp_mix->T_from_p_h(p, h, x), T, REL_TOL_CONSISTENCY);
+
+  // With components whose specific heats depend on temperature the inversion is a Newton solve.
+  // The sweep spans the temperature ranges of the data as that of the internal energy does.
+  const auto sweep = [p](const IdealGasMixtureFluidProperties & fp,
+                         const std::vector<Real> & x_sweep,
+                         const Real T_low,
+                         const Real T_high)
+  {
+    const unsigned int n = 60;
+    for (const auto i : make_range(n + 1))
+    {
+      const Real T_i = T_low * std::pow(T_high / T_low, Real(i) / n);
+      REL_TEST(fp.T_from_p_h(p, fp.h_from_p_T(p, T_i, x_sweep), x_sweep), T_i, REL_TOL_CONSISTENCY);
+    }
+  };
+
+  const auto & reformate =
+      buildNASA7Mixture({"H2O", "H2", "CO", "CO2", "CH4", "N2"}, "h_reformate");
+  sweep(reformate, {0.033, 0.151, 0.357, 0.043, 0.076}, 150, 5250);
+  const auto & air = buildNASA7Mixture({"N2", "O2"}, "h_air");
+  const std::vector<Real> x_air = {0.233};
+  sweep(air, x_air, 150, 5250);
+
+  // The enthalpy of an ideal gas does not depend on pressure
+  REL_TEST(air.h_from_p_T(1e4, T, x_air), air.h_from_p_T(1e7, T, x_air), REL_TOL_CONSISTENCY);
+}
+
+TEST_F(IdealGasMixtureFluidPropertiesTest, enthalpyAdDerivatives)
+{
+  // The temperature from the pressure and enthalpy of a mixture of NASA 7-coefficient gases comes
+  // from a Newton solve, whose derivatives with respect to the enthalpy and the mass fraction the
+  // automatic differentiation must carry
+  const Real p = 1e5;
+  const auto & air = buildNASA7Mixture({"N2", "O2"}, "h_ad_air");
+  const Real x = 0.233;
+  for (const Real T : {700.0, 1500.0})
+  {
+    expectADDerivatives([&air](const auto & p, const auto & T, const auto & x)
+                        { return air.h_from_p_T(p, T, x); },
+                        p,
+                        T,
+                        x);
+    expectADDerivatives([&air](const auto & p, const auto & h, const auto & x)
+                        { return air.T_from_p_h(p, h, x); },
+                        p,
+                        air.h_from_p_T(p, T, {x}),
+                        x);
+  }
+
+  // The same for components with constant specific heats, where the temperature is explicit
+  expectADDerivatives([this](const auto & p, const auto & T, const auto & x)
+                      { return _fp_mix->h_from_p_T(p, T, x); },
+                      p,
+                      400.0,
+                      0.7);
+  expectADDerivatives([this](const auto & p, const auto & h, const auto & x)
+                      { return _fp_mix->T_from_p_h(p, h, x); },
+                      p,
+                      _fp_mix->h_from_p_T(p, 400.0, {0.7}),
+                      0.7);
+}
+
 TEST_F(IdealGasMixtureFluidPropertiesTest, entropySingleComponent)
 {
   // A mixture with only one component present has the entropy of that component
