@@ -608,6 +608,59 @@ TEST_F(IdealGasMixtureFluidPropertiesTest, massAndMolarFractions)
   }
 }
 
+TEST_F(IdealGasMixtureFluidPropertiesTest, mixtureAveragedDiffusion)
+{
+  // The mixture-averaged diffusion coefficients of a three-component mixture combine the binary
+  // coefficients of the mixture with the rule of Wilke of the gas transport utilities
+  const auto & fp = buildNASA7Mixture({"N2", "O2", "H2"}, "mix_diffusion");
+  const Real p = 1e5;
+  const Real T = 1000;
+  const std::vector<Real> x_secondary = {0.2, 0.05};
+  const std::vector<Real> x = fp.secondaryToAllMassFractions(x_secondary);
+  const auto psi = fp.molarFractionsFromMassFractions(x);
+
+  const unsigned int n = 3;
+  std::vector<std::vector<Real>> D(n, std::vector<Real>(n));
+  for (const auto i : make_range(n))
+    for (const auto j : make_range(n))
+      D[i][j] = fp.binaryDiffusionCoefficient(p, T, i, j);
+
+  for (const auto i : make_range(n))
+    REL_TEST(fp.mixtureAveragedDiffusionCoefficient(p, T, x_secondary, i),
+             GasTransportUtils::mixtureAveragedDiffusionCoefficient(i, psi, D),
+             REL_TOL_CONSISTENCY);
+
+  // With two components the coefficients of both components are their binary coefficient
+  const auto & binary = buildNASA7Mixture({"N2", "H2"}, "binary_diffusion");
+  const Real D_binary = binary.binaryDiffusionCoefficient(p, T, 0, 1);
+  for (const Real x_h2 : {0.1, 0.5, 0.9})
+    for (const auto i : make_range(2u))
+      REL_TEST(binary.mixtureAveragedDiffusionCoefficient(p, T, {x_h2}, i),
+               D_binary,
+               REL_TOL_CONSISTENCY);
+
+  // The derivatives with respect to pressure (index 0) and temperature (index 1): the coefficient
+  // is inversely proportional to pressure
+  DNDerivativeType dp_dp, dT_dT;
+  Moose::derivInsert(dp_dp, 0, 1);
+  Moose::derivInsert(dT_dT, 1, 1);
+  const std::vector<ADReal> x_secondary_ad(x_secondary.begin(), x_secondary.end());
+  const ADReal D_ad =
+      fp.mixtureAveragedDiffusionCoefficient(ADReal(p, dp_dp), ADReal(T, dT_dT), x_secondary_ad, 0);
+  const Real D_mix = fp.mixtureAveragedDiffusionCoefficient(p, T, x_secondary, 0);
+  REL_TEST(D_ad, D_mix, REL_TOL_CONSISTENCY);
+  REL_TEST(D_ad.derivatives()[0], -D_mix / p, REL_TOL_CONSISTENCY);
+  const Real h = REL_PERTURBATION * T;
+  REL_TEST(D_ad.derivatives()[1],
+           (fp.mixtureAveragedDiffusionCoefficient(p, T + h, x_secondary, 0) -
+            fp.mixtureAveragedDiffusionCoefficient(p, T - h, x_secondary, 0)) /
+               (2 * h),
+           REL_TOL_DERIVATIVE);
+
+  // Components without Lennard-Jones parameters have no diffusion coefficients
+  EXPECT_THROW(_fp_mix->mixtureAveragedDiffusionCoefficient(p, T, {0.5}, 0), std::exception);
+}
+
 TEST_F(IdealGasMixtureFluidPropertiesTest, entropySingleComponent)
 {
   // A mixture with only one component present has the entropy of that component

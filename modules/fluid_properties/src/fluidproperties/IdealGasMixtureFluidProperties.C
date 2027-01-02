@@ -761,3 +761,42 @@ IdealGasMixtureFluidProperties::binaryDiffusionCoefficient(const ADReal & p,
 {
   return binaryDiffusionCoefficient_templ(p, T, i, j);
 }
+
+template <typename CppType>
+CppType
+IdealGasMixtureFluidProperties::mixtureAveragedDiffusionCoefficient_templ(
+    const CppType & p,
+    const CppType & T,
+    const std::vector<CppType> & x_secondary,
+    const unsigned int i) const
+{
+  mooseAssert(i < _n_components, "Component index too high");
+
+  const auto psi = molarFractionsFromMassFractions(secondaryToAllMassFractions(x_secondary));
+
+  // Only the coefficients of the pairs of component i are needed, so the other rows of the matrix
+  // stay empty
+  std::vector<std::vector<CppType>> D(_n_components);
+  D[i].resize(_n_components);
+  for (const auto j : make_range(_n_components))
+    D[i][j] = binaryDiffusionCoefficient_templ(p, T, i, j);
+
+  return GasTransportUtils::mixtureAveragedDiffusionCoefficient(i, psi, D);
+}
+
+Real
+IdealGasMixtureFluidProperties::mixtureAveragedDiffusionCoefficient(
+    Real p, Real T, const std::vector<Real> & x_secondary, unsigned int i) const
+{
+  return mixtureAveragedDiffusionCoefficient_templ(p, T, x_secondary, i);
+}
+
+ADReal
+IdealGasMixtureFluidProperties::mixtureAveragedDiffusionCoefficient(
+    const ADReal & p,
+    const ADReal & T,
+    const std::vector<ADReal> & x_secondary,
+    unsigned int i) const
+{
+  return mixtureAveragedDiffusionCoefficient_templ(p, T, x_secondary, i);
+}

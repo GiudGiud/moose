@@ -17,6 +17,12 @@
     unit_test = GasTransportUtilsTest.polingExample
     requirement = 'The system shall reproduce the Chapman-Enskog binary diffusion coefficient of nitrogen and carbon dioxide of a worked example of Poling et al.'
   []
+  [mixture_averaged_diffusion]
+    type = GoogleTest
+    unit_test = GasTransportUtilsTest.mixtureAveragedDiffusion
+    issues = '#ISSUENUMBER'
+    requirement = 'The system shall combine the binary diffusion coefficients of the pairs of species of a multicomponent gas mixture into a mixture-averaged diffusion coefficient of each species with the rule of Wilke, returning the binary coefficient for two species, a common coefficient for species whose binary coefficients are all equal, and the self-diffusion coefficient of a pure species, and shall carry the derivatives of the binary coefficients through with automatic differentiation.'
+  []
   [steam_zero_density]
     type = GoogleTest
     unit_test = GasTransportUtilsTest.steamZeroDensity

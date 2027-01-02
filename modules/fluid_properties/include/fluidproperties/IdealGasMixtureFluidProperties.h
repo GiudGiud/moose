@@ -170,6 +170,31 @@ public:
                                             unsigned int i,
                                             unsigned int j) const override;
 
+  /**
+   * Computes the mixture-averaged diffusion coefficient of a component, which approximates its
+   * diffusion through the remaining components with a single Fickian coefficient, from the
+   * Chapman-Enskog binary diffusion coefficients with the rule of Wilke (see the gas transport
+   * utilities) [m^2/s]. All components must have Lennard-Jones parameters.
+   *
+   * @param[in] p             Pressure [Pa]
+   * @param[in] T             Temperature [K]
+   * @param[in] x_secondary   Secondary mass fractions
+   * @param[in] i             Index of the component (0 is the primary component)
+   */
+  template <typename CppType>
+  CppType mixtureAveragedDiffusionCoefficient_templ(const CppType & p,
+                                                    const CppType & T,
+                                                    const std::vector<CppType> & x_secondary,
+                                                    unsigned int i) const;
+  Real mixtureAveragedDiffusionCoefficient(Real p,
+                                           Real T,
+                                           const std::vector<Real> & x_secondary,
+                                           unsigned int i) const;
+  ADReal mixtureAveragedDiffusionCoefficient(const ADReal & p,
+                                             const ADReal & T,
+                                             const std::vector<ADReal> & x_secondary,
+                                             unsigned int i) const;
+
 protected:
   /// Names of component fluid properties
   const std::vector<UserObjectName> _component_fp_names;

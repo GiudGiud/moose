@@ -117,6 +117,23 @@ The viscosities of the species other than H$_2$O agree with those of Cantera wit
 GRI-Mech parameters of H$_2$O assume a correction for its dipole moment, which is not applied here,
 so the binary diffusion coefficients of pairs with H$_2$O differ from those of Cantera by up to 4%.
 
+For a mixture of more than two species, `mixtureAveragedDiffusionCoefficient` approximates the
+diffusion of species $i$ through the remaining ones with a single Fickian coefficient, with the rule
+of Wilke [!citep](poling2001),
+
+!equation
+D_i = \frac{1 - \psi_i}{\sum\limits_{j \neq i} \psi_j / D_{ij}} \,,
+
+where $\psi_j$ are the molar fractions. The rule follows from the Stefan-Maxwell equations when the
+diffusion driving forces of the other species are neglected, and it is exact for two species, where
+it returns $D_{01}$. A mixture of a pure species has no other species for that species to diffuse
+through, and the rule then returns its self-diffusion coefficient $D_{ii}$.
+
+!alert note
+These coefficients do not conserve mass: the mass diffusion fluxes $-\rho D_i \nabla \xi_i$ of all
+species do not sum to zero in general, so a transport model that uses them needs a correction, such
+as carrying the flux of one species as minus the sum of the fluxes of the others.
+
 The thermal conductivity of a nonpolar gas follows from its viscosity $\mu$ and molar heat capacity
 $c_p$ with the modified Eucken correlation [!citep](poling2001),
 

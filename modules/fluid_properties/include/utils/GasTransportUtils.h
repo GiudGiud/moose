@@ -10,11 +10,17 @@
 #pragma once
 
 #include "MooseTypes.h"
+#include "MooseError.h"
 #include "PhysicalConstants.h"
+
 #include "libmesh/libmesh_common.h"
+#include "libmesh/int_range.h"
+
+#include "metaphysicl/raw_type.h"
 
 #include <cmath>
 #include <string>
+#include <vector>
 
 /**
  * Transport properties of dilute gases: Lennard-Jones parameters of the NASA 7-coefficient
@@ -113,6 +119,56 @@ binaryDiffusionCoefficient(const CppType & p,
   const Real k_B = PhysicalConstants::boltzmann_constant;
   return 3.0 / 16.0 * sqrt(2 * libMesh::pi * k_B * T / reduced_mass) * k_B * T /
          (p * libMesh::pi * sigma * sigma * collisionIntegral11(T / epsilon_over_k));
+}
+
+/**
+ * Mixture-averaged diffusion coefficient of a species in a multicomponent mixture of dilute gases
+ * [m^2/s], which approximates the diffusion of that species through the remaining ones with a
+ * single Fickian coefficient,
+ *
+ * D_i = (1 - psi_i) / sum_{j != i} (psi_j / D_ij) ,
+ *
+ * with the molar fractions psi and the binary diffusion coefficients D_ij. This is the rule of
+ * Wilke, which follows from the Stefan-Maxwell equations when the diffusion driving forces of the
+ * other species are neglected. It is exact for two species, where it returns D_01. A mixture of a
+ * pure species has no other species for it to diffuse through, and the rule then returns the
+ * self-diffusion coefficient D_ii of that species.
+ *
+ * Note that the coefficients of the species do not conserve mass: the mass diffusion fluxes
+ * -rho D_i grad(x_i) of all species do not sum to zero in general, so a transport model that uses
+ * them needs a correction, such as carrying the flux of one species as minus the sum of the others.
+ *
+ * @param[in] i     index of the species
+ * @param[in] psi   molar fractions of all species
+ * @param[in] D     binary diffusion coefficients of all pairs of species, including the
+ *                  self-diffusion coefficients on the diagonal [m^2/s]
+ */
+template <typename CppType>
+CppType
+mixtureAveragedDiffusionCoefficient(const unsigned int i,
+                                    const std::vector<CppType> & psi,
+                                    const std::vector<std::vector<CppType>> & D)
+{
+  mooseAssert(i < psi.size(), "Species index too high");
+  mooseAssert(D.size() == psi.size(), "Size mismatch");
+  mooseAssert(D[i].size() == psi.size(), "Size mismatch");
+
+  // The numerator is summed over the other species rather than formed as 1 - psi_i, so that it
+  // vanishes exactly with the denominator for a pure species, whatever roundoff the molar
+  // fractions carry
+  CppType numerator = 0;
+  CppType denominator = 0;
+  for (const auto j : index_range(psi))
+    if (j != i)
+    {
+      numerator += psi[j];
+      denominator += psi[j] / D[i][j];
+    }
+
+  if (MetaPhysicL::raw_value(denominator) == 0)
+    return D[i][i];
+
+  return numerator / denominator;
 }
 
 /**

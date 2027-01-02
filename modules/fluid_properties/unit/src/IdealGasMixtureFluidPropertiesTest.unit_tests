@@ -75,6 +75,12 @@
     issues = '#ISSUENUMBER'
     requirement = 'The system shall convert the molar fractions of the components of an ideal gas mixture to mass fractions, inverting the conversion of mass fractions to molar fractions, with automatic differentiation derivatives.'
   []
+  [mixture_averaged_diffusion]
+    type = GoogleTest
+    unit_test = IdealGasMixtureFluidPropertiesTest.mixtureAveragedDiffusion
+    issues = '#ISSUENUMBER'
+    requirement = 'The system shall compute the mixture-averaged diffusion coefficient of a component of an ideal gas mixture of more than two components from the binary diffusion coefficients of its pairs of components, returning the binary coefficient for a mixture of two components, with derivatives with respect to pressure and temperature, and shall report an error for components without Lennard-Jones parameters.'
+  []
   [entropy_single_component]
     type = GoogleTest
     unit_test = IdealGasMixtureFluidPropertiesTest.entropySingleComponent

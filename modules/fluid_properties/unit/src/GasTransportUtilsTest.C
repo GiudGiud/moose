@@ -134,6 +134,97 @@ TEST_F(GasTransportUtilsTest, steamZeroDensity)
   REL_TEST(GasTransportUtils::steamConductivityZeroDensity(873.15), 79.1034659e-3, 1e-8);
 }
 
+TEST_F(GasTransportUtilsTest, mixtureAveragedDiffusion)
+{
+  // The binary diffusion coefficients of N2, O2, and H2 at 1e5 Pa and 1000 K
+  const std::vector<std::string> species = {"N2", "O2", "H2"};
+  const Real p = 1e5;
+  const Real T = 1000;
+  const unsigned int n = species.size();
+  std::vector<std::vector<Real>> D(n, std::vector<Real>(n));
+  for (const auto i : make_range(n))
+    for (const auto j : make_range(n))
+      D[i][j] = GasTransportUtils::binaryDiffusionCoefficient(
+          p,
+          T,
+          molarMass(species[i]),
+          molarMass(species[j]),
+          GasTransportUtils::lennardJonesParameters(species[i]),
+          GasTransportUtils::lennardJonesParameters(species[j]));
+
+  // With three species the rule of Wilke weights the binary coefficients of the pairs of the
+  // species with the molar fractions of the other species
+  const std::vector<Real> psi = {0.5, 0.2, 0.3};
+  for (const auto i : make_range(n))
+  {
+    Real numerator = 0, denominator = 0;
+    for (const auto j : make_range(n))
+      if (j != i)
+      {
+        numerator += psi[j];
+        denominator += psi[j] / D[i][j];
+      }
+    REL_TEST(GasTransportUtils::mixtureAveragedDiffusionCoefficient(i, psi, D),
+             numerator / denominator,
+             REL_TOL_CONSISTENCY);
+  }
+
+  // The rule is exact for two species, where it returns their binary coefficient whatever their
+  // molar fractions
+  const std::vector<std::vector<Real>> D_binary = {{D[0][0], D[0][1]}, {D[1][0], D[1][1]}};
+  for (const Real psi_0 : {0.1, 0.5, 0.9})
+  {
+    const std::vector<Real> psi_binary = {psi_0, 1 - psi_0};
+    REL_TEST(GasTransportUtils::mixtureAveragedDiffusionCoefficient(0, psi_binary, D_binary),
+             D[0][1],
+             REL_TOL_CONSISTENCY);
+    REL_TEST(GasTransportUtils::mixtureAveragedDiffusionCoefficient(1, psi_binary, D_binary),
+             D[1][0],
+             REL_TOL_CONSISTENCY);
+  }
+
+  // Components with equal binary coefficients give that coefficient for every species
+  const Real D_equal = 1e-4;
+  const std::vector<std::vector<Real>> D_uniform(n, std::vector<Real>(n, D_equal));
+  for (const auto i : make_range(n))
+    REL_TEST(GasTransportUtils::mixtureAveragedDiffusionCoefficient(i, psi, D_uniform),
+             D_equal,
+             REL_TOL_CONSISTENCY);
+
+  // A pure species has no other species to diffuse through, and the rule returns its
+  // self-diffusion coefficient
+  for (const auto i : make_range(n))
+  {
+    std::vector<Real> psi_pure(n, 0.0);
+    psi_pure[i] = 1;
+    REL_TEST(GasTransportUtils::mixtureAveragedDiffusionCoefficient(i, psi_pure, D),
+             D[i][i],
+             REL_TOL_CONSISTENCY);
+  }
+
+  // The derivatives of the binary coefficients carry through to the mixture-averaged coefficient:
+  // it is inversely proportional to pressure, as they are. Derivative index 0 is pressure.
+  DNDerivativeType dp_dp;
+  Moose::derivInsert(dp_dp, 0, 1);
+  const ADReal p_ad(p, dp_dp);
+  std::vector<std::vector<ADReal>> D_ad(n, std::vector<ADReal>(n));
+  for (const auto i : make_range(n))
+    for (const auto j : make_range(n))
+      D_ad[i][j] = GasTransportUtils::binaryDiffusionCoefficient(
+          p_ad,
+          ADReal(T),
+          molarMass(species[i]),
+          molarMass(species[j]),
+          GasTransportUtils::lennardJonesParameters(species[i]),
+          GasTransportUtils::lennardJonesParameters(species[j]));
+  const std::vector<ADReal> psi_ad(psi.begin(), psi.end());
+  const ADReal D_mix = GasTransportUtils::mixtureAveragedDiffusionCoefficient(0, psi_ad, D_ad);
+  REL_TEST(D_mix,
+           GasTransportUtils::mixtureAveragedDiffusionCoefficient(0, psi, D),
+           REL_TOL_CONSISTENCY);
+  REL_TEST(D_mix.derivatives()[0], -MetaPhysicL::raw_value(D_mix) / p, REL_TOL_CONSISTENCY);
+}
+
 TEST_F(GasTransportUtilsTest, derivatives)
 {
   // Derivatives from automatic differentiation with respect to temperature (index 0) and pressure

@@ -116,6 +116,12 @@ described with the [gas transport utilities](utils/FluidPropertiesUtils.md#gas-t
 available for components that provide these parameters through `IdealGasMixtureInterface`, such as
 [NASA7IdealGasFluidProperties.md], but not for [IdealGasFluidProperties.md].
 
+For a mixture of more than two components, `mixtureAveragedDiffusionCoefficient(p, T, x, k)`
+combines these binary coefficients into a single Fickian coefficient for the diffusion of
+component $k$ through the remaining ones, with the rule of Wilke of the
+[gas transport utilities](utils/FluidPropertiesUtils.md#gas-transport). Note the caveat given there:
+the coefficients of the components do not conserve mass on their own.
+
 In the gas-mixture flow channels of the thermal hydraulics module, the material
 `FluidPropertiesBinaryDiffusionCoefMaterial` provides this coefficient for mixtures of
 [NASA7IdealGasFluidProperties.md] components.
